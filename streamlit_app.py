@@ -80,7 +80,10 @@ def show_performance(returns, risk_free):
     log = scale.toggle("Log scale")
     wealth = growth_of_one(returns)
     line_chart(wealth, "Value of $1", log=log)
-    st.caption("All series begin at $1 on 30 Nov 2015. The first return is earned in December 2015.")
+    st.caption(
+        f"All series begin at $1 on {wealth.index[0]:%d %b %Y}. "
+        f"{len(returns)} monthly returns from {returns.index[0]:%b %Y} to {returns.index[-1]:%b %Y}."
+    )
 
     st.subheader("Risk and return")
     st.dataframe(metrics_table(stats), width="stretch")
@@ -105,21 +108,46 @@ def show_performance(returns, risk_free):
                        "monthly_returns.csv", "text/csv")
 
 
-def show_holdings(result, lookback):
+def show_holdings(result, lookback, top_n):
     date = st.selectbox("November rebalance", sorted(result.rankings, reverse=True),
                         format_func=lambda value: value.strftime("%d %b %Y"))
     ranking = result.rankings[date]
-    sectors = st.multiselect("Sectors", list(UNIVERSE), default=list(UNIVERSE))
-    selected_only = st.toggle("Selected stocks only", value=True)
+    held = ranking[ranking["Weight"] > 0]
+    counts = pd.DataFrame({
+        "Candidates": pd.Series({sector: len(names) for sector, names in UNIVERSE.items()}),
+        "Eligible": ranking.groupby("Sector").size().reindex(UNIVERSE, fill_value=0),
+        "Selected": held.groupby("Sector").size().reindex(UNIVERSE, fill_value=0),
+        "Portfolio weight": held.groupby("Sector")["Weight"].sum().reindex(UNIVERSE, fill_value=0),
+    }).rename_axis("Sector")
+    counts.loc["Total"] = counts.sum().to_dict()
+    counts = counts.astype({"Candidates": int, "Eligible": int, "Selected": int})
+    st.subheader("Selection by sector")
+    st.dataframe(
+        counts, width="stretch",
+        column_config={"Portfolio weight": st.column_config.NumberColumn(format="percent")},
+    )
+    target = top_n * len(UNIVERSE)
+    if len(held) < target:
+        st.caption(
+            f"{len(held)} of a possible {target} stocks were selected. "
+            "Some sectors had too few eligible stocks at this rebalance."
+        )
+    if date >= result.returns.index[-1]:
+        st.info("The final rebalance is indicative. Its holdings have no subsequent return in this sample.")
+
+    st.subheader("Stock rankings")
+    sectors = st.multiselect("Sectors", list(UNIVERSE), default=list(UNIVERSE), key="holdings_sectors")
+    selected_only = st.toggle("Selected stocks only", value=True, key="selected_only")
     table = ranking[ranking["Sector"].isin(sectors)]
     if selected_only:
         table = table[table["Weight"] > 0]
     st.caption(
-        f"{len(result.weights[date])} stocks selected across the full portfolio. "
+        f"Showing {len(table)} of {len(ranking)} eligible stocks. "
         f"Momentum is the {lookback}–1 month USD price change."
     )
-    if date >= result.returns.index[-1]:
-        st.info("The final rebalance is indicative. Its holdings have no subsequent return in this sample.")
+    if table.empty:
+        st.info("No stocks match these filters. Add a sector or turn off Selected stocks only.")
+        return
     fig = px.bar(
         table, x="Momentum", y="Ticker", color="Sector", orientation="h",
         hover_name="Company", labels={"Momentum": "USD momentum", "Ticker": ""},
@@ -212,19 +240,33 @@ def show_methodology():
     )
 
 
+def reset_assumptions():
+    st.session_state.update(
+        lookback=DEFAULT_LOOKBACK, top_n=DEFAULT_TOP_N,
+        cost_bps=DEFAULT_COST_BPS, include_spacs=True,
+    )
+
+
 def main():
     st.title("Supply Chain Detective")
     st.caption("FINANCIAL MODELING 2270  /  USD  /  DEC 2015 – NOV 2026")
     st.write("Explore an annual momentum portfolio of companies supplying AI and industrial infrastructure.")
     with st.sidebar:
         st.header("Backtest assumptions")
+        st.caption("Change an assumption to recalculate the backtest. The ACWI ETF stays the same.")
         lookback = st.select_slider("Momentum lookback", options=[6, 9, 12], value=DEFAULT_LOOKBACK,
-                                    format_func=lambda months: f"{months}–1 months")
-        top_n = st.select_slider("Stocks per sector", options=[3, 4, 5], value=DEFAULT_TOP_N)
+                                    format_func=lambda months: f"{months}–1 months", key="lookback",
+                                    help="Skips the most recent month. Also sets eligibility for the theme benchmark.")
+        top_n = st.select_slider("Maximum stocks per sector", options=[3, 4, 5], value=DEFAULT_TOP_N,
+                                 key="top_n", help="Limits the strategy holdings in each sector. "
+                                 "The theme benchmark holds all eligible stocks.")
         cost = st.slider("Trading cost per side (bps)", 0, 100, DEFAULT_COST_BPS, step=1,
-                         help="Applied to total purchases plus sales. 100 basis points equal 1%.")
-        include_spacs = st.toggle("Include SPAC price history", value=True)
-        st.caption("Notebook defaults are 12–1 momentum, four stocks per sector, 20 bps and SPAC history included.")
+                         key="cost_bps", help="Applies to purchases and sales in both portfolios. "
+                         "100 basis points equal 1%.")
+        include_spacs = st.toggle("Include SPAC price history", value=True, key="include_spacs",
+                                  help="Includes the predecessor histories of Vertiv and MP Materials "
+                                  "in both portfolios.")
+        st.button("Reset to notebook defaults", on_click=reset_assumptions, width="stretch")
 
     performance, holdings, implementation, methodology = st.tabs(
         ["Performance", "Holdings", "Implementation", "Methodology"]
@@ -253,7 +295,7 @@ def main():
             return
         show_performance(returns, cash)
     with holdings:
-        show_holdings(result, lookback)
+        show_holdings(result, lookback, top_n)
     with implementation:
         show_implementation(result, returns, cost)
 

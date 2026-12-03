@@ -17,10 +17,21 @@ The app downloads split- and dividend-adjusted closes for 1 Nov 2014 through 30 
 
 The sidebar starts at the notebook's settings of 12–1 month momentum, four stocks per sector, 20 basis points on each side traded, and SPAC history included. Change an assumption to recalculate portfolio results. Portfolio size applies to the strategy, while lookback controls eligibility for both portfolios and costs apply to both. The ACWI ETF is independent of the sidebar controls.
 
+- **Reset to notebook defaults** restores the four sidebar assumptions in one click.
 - **Performance** shows growth of $1, risk and return measures, a comparison with the sector-balanced universe, and drawdowns.
-- **Holdings** shows stock rankings and allocations for each November selection. The final selection is indicative.
+- **Holdings** shows candidate, eligible, and selected counts for each sector alongside stock rankings and allocations. Changing the date or filters changes the holdings view. Some sectors can have fewer eligible stocks than the selected maximum. The final selection is indicative.
 - **Implementation** shows holding-period returns, two-sided traded value, turnover, trading costs, and sector correlations.
 - **Methodology** documents the investor profile, source data, timing, formulas and risks. The four sectors and their stocks were selected with hindsight.
+
+## Run the regression tests
+
+After installing the requirements, run the suite from the repository root.
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+The tests use deterministic price histories and a mocked provider, so they run without Yahoo Finance. They cover counts, allocation weights, timing, costs, currency conversion, sidebar controls, holdings filters, and recovery after a failed download.
 
 ## Deploy later on Streamlit Community Cloud
 
