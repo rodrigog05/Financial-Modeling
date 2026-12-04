@@ -202,6 +202,7 @@ def show_methodology():
     )
     st.subheader("Allocation and benchmarks")
     st.write(
+        "The candidate universe has 32 stocks, eight per sector. "
         "At each November month-end, stocks with prices at t, t−1 and t−L are ranked within their "
         "sector by P(t−1) / P(t−L) − 1. The top names get equal stock weights and drift until "
         "the next rebalance. The default holds 16 stocks at 6.25% each when every sector supplies "
@@ -284,14 +285,18 @@ def main():
             cash = cash.reindex(returns.index)
             if returns.isna().any().any() or cash.isna().any():
                 raise BacktestError("Portfolio, benchmark and risk-free series do not cover the same return months.")
-        except BacktestError as error:
-            st.error(str(error))
+        except Exception as error:
+            if isinstance(error, BacktestError):
+                st.error(str(error))
+            else:
+                LOG.exception("Backtest data could not be loaded")
+                st.error("The app could not load market data. Try again in a moment.")
             st.button("Retry market data", on_click=cached_market_data.clear)
-            return
-        except Exception:
-            LOG.exception("Backtest data could not be loaded")
-            st.error("The app could not load market data. Try again in a moment.")
-            st.button("Retry market data", on_click=cached_market_data.clear)
+            unavailable = "Results are unavailable until market data loads. See the Performance tab."
+            with holdings:
+                st.info(unavailable)
+            with implementation:
+                st.info(unavailable)
             return
         show_performance(returns, cash)
     with holdings:
