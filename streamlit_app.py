@@ -63,7 +63,9 @@ def metrics_table(stats):
             for metric, value in column.items()
         ]
         for name, column in stats.items()
-    }, index=stats.index).rename_axis("Measure")
+    }, index=stats.index).rename(
+        index={"Average return": "Annualized average return"},
+    ).rename_axis("Measure")
 
 
 def show_performance(returns, risk_free):
@@ -75,6 +77,11 @@ def show_performance(returns, risk_free):
     cards[1].metric("Strategy Sharpe", f"{net['Sharpe ratio']:.2f}", border=True)
     cards[2].metric("Maximum drawdown", f"{net['Maximum drawdown']:.2%}", border=True)
     cards[3].metric("Market beta", f"{net['Beta']:.2f}", border=True)
+    st.caption(
+        f"CAGR: **{net['CAGR']:.2%} strategy** · "
+        f"**{stats.at['CAGR', THEME]:.2%} sector-balanced universe** · "
+        f"**{stats.at['CAGR', MARKET]:.2%} ACWI ETF**"
+    )
     panel, scale = st.columns([4, 1], vertical_alignment="center")
     panel.subheader("Growth of $1")
     log = scale.toggle("Log scale")
@@ -264,6 +271,7 @@ def main():
         cost = st.slider("Trading cost per side (bps)", 0, 100, DEFAULT_COST_BPS, step=1,
                          key="cost_bps", help="Applies to purchases and sales in both portfolios. "
                          "100 basis points equal 1%.")
+        st.caption(f"{cost} bps = {cost / 100:.2f}% per side")
         include_spacs = st.toggle("Include SPAC price history", value=True, key="include_spacs",
                                   help="Includes the predecessor histories of Vertiv and MP Materials "
                                   "in both portfolios.")
